@@ -1,6 +1,6 @@
 {
   "baseYear": 2026,
-  "defaultTripsPerDay": 2,
+  "defaultTripsPerDay": 3,
   "activeMonthKey": "ene",
   "months": {
     "nov": {
@@ -37,7 +37,9 @@
       "hasMonthlyPass": false,
       "eightPassesCount": 0,
       "eightLooseTrips": 0,
-      "selectedDays": {}
+      "selectedDays": {
+        "6": 3
+      }
     },
     "feb": {
       "hasMonthlyPass": true,
