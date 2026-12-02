@@ -1,7 +1,7 @@
 {
   "baseYear": 2026,
   "defaultTripsPerDay": 2,
-  "activeMonthKey": "nov",
+  "activeMonthKey": "dic",
   "months": {
     "nov": {
       "hasMonthlyPass": true,
@@ -28,7 +28,6 @@
       "selectedDays": {
         "2": 2,
         "4": 2,
-        "9": 2,
         "11": 2,
         "14": 2
       }
