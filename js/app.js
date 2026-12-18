@@ -17,6 +17,11 @@ const ACADEMIC_MONTHS = [
 
 const DATA_FILE_URL = "data.json";
 const THEME_KEY = "bus_pass_planner_theme";
+// Agrupa los cambios seguidos en un solo commit: con 1,2 s se generaba un
+// commit por cada toque en el calendario. Al ocultar/cerrar la página se
+// fuerza el commit pendiente (ver flushPendingGithubCommit), así que subir
+// el debounce no hace perder cambios.
+const GH_SYNC_DEBOUNCE_MS = 15000;
 
 class BusPassApp {
   constructor() {
@@ -24,7 +29,11 @@ class BusPassApp {
     this.activeMonthKey = this.getCurrentAcademicMonthKey();
     this.defaultTripsPerDay = 2;
     this.editingDay = null; // For modal customizer
-    this.serverSyncSupported = true;
+    // En GitHub Pages no existe /api/save (es alojamiento estático): no
+    // intentarlo siquiera, porque cada guardado generaba un 404 en consola.
+    // Si el servidor local falla una vez, se recuerda y no se reintenta.
+    this.localApiUnavailable = window.location.hostname.endsWith(".github.io");
+    this.serverSyncSupported = !this.localApiUnavailable;
     this.lastSavedTimestamp = null;
 
     // GitHub Direct Auto-Commit credentials
@@ -192,22 +201,29 @@ class BusPassApp {
 
     this.updateStatusBadge("saving", "Guardando cambios...");
 
-    // 1. Try local server (server.py) first
-    try {
-      const response = await fetch("/api/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(this.state, null, 2)
-      });
+    // 1. Try local server (server.py) first, unless we already know it is
+    // not there (GitHub Pages or a previous failed attempt this session).
+    if (!this.localApiUnavailable) {
+      try {
+        const response = await fetch("/api/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(this.state, null, 2)
+        });
 
-      if (response.ok) {
-        this.serverSyncSupported = true;
-        this.lastSavedTimestamp = new Date();
-        this.updateStatusBadge("synced", `Guardado en disco (${this.formatTime(this.lastSavedTimestamp)})`);
-        return;
+        if (response.ok) {
+          this.serverSyncSupported = true;
+          this.lastSavedTimestamp = new Date();
+          this.updateStatusBadge("synced", `Guardado en disco (${this.formatTime(this.lastSavedTimestamp)})`);
+          return;
+        }
+        // Static hosting answered (e.g. 404): don't retry on every save.
+        this.localApiUnavailable = true;
+      } catch (e) {
+        // Local server not available: remember it and go straight to
+        // GitHub/static mode from now on instead of failing every save.
+        this.localApiUnavailable = true;
       }
-    } catch (e) {
-      // Local server not available, proceeding to GitHub or static mode
     }
 
     // 2. If GitHub Token is configured, perform debounced auto-commit
@@ -222,11 +238,21 @@ class BusPassApp {
 
   scheduleGithubCommit() {
     if (this.ghCommitTimer) clearTimeout(this.ghCommitTimer);
-    this.updateStatusBadge("saving", "Comiteando en GitHub...");
+    this.updateStatusBadge("saving", "Cambios pendientes de comitear en GitHub...");
 
     this.ghCommitTimer = setTimeout(() => {
+      this.ghCommitTimer = null;
       this.commitToGithub();
-    }, 1200);
+    }, GH_SYNC_DEBOUNCE_MS);
+  }
+
+  // Si la página se oculta o se cierra con un commit pendiente del debounce,
+  // lanzarlo ya para no perder los últimos cambios.
+  flushPendingGithubCommit() {
+    if (!this.ghCommitTimer) return;
+    clearTimeout(this.ghCommitTimer);
+    this.ghCommitTimer = null;
+    this.commitToGithub();
   }
 
   async commitToGithub() {
@@ -239,7 +265,10 @@ class BusPassApp {
         headers: {
           "Authorization": `Bearer ${this.ghToken}`,
           "Accept": "application/vnd.github+json"
-        }
+        },
+        // Permite que la petición sobreviva si se cierra la página justo
+        // después de forzar el commit pendiente (pagehide).
+        keepalive: true
       });
 
       if (!getRes.ok) {
@@ -257,6 +286,7 @@ class BusPassApp {
       const putUrl = `https://api.github.com/repos/${this.ghRepo}/contents/data.json`;
       const putRes = await fetch(putUrl, {
         method: "PUT",
+        keepalive: true,
         headers: {
           "Authorization": `Bearer ${this.ghToken}`,
           "Accept": "application/vnd.github+json",
@@ -692,6 +722,13 @@ class BusPassApp {
         }
       });
     }
+
+    // Forzar el commit pendiente al ocultar o cerrar la página, para que
+    // el debounce largo no deje cambios sin sincronizar.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") this.flushPendingGithubCommit();
+    });
+    window.addEventListener("pagehide", () => this.flushPendingGithubCommit());
 
     // Touch long-press handler on calendar days container
     this.setupTouchLongPress();
@@ -1234,3 +1271,13 @@ let app = null;
 document.addEventListener("DOMContentLoaded", () => {
   app = new BusPassApp();
 });
+
+// PWA: service worker con la shell cacheada para abrir la app sin conexión.
+// Ruta relativa para que funcione bajo /bus/ en GitHub Pages.
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch((err) => {
+      console.warn("No se pudo registrar el service worker", err);
+    });
+  });
+}
