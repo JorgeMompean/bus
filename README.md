@@ -36,7 +36,7 @@ Totalmente construida con **HTML5, CSS3 y JavaScript vanilla** (sin dependencias
     - 🔴 *Rojo sutil:* Días sin billete (descubiertos).
   - **Asesor de Compra:** Te calcula con exactitud si te quedas corto y te dice cuántos bonos de 8 viajes comprar este mes, con un botón para añadirlos directamente.
 - **Persistencia Local (`localStorage`):** Guarda automáticamente tus días marcados, bonos y configuraciones para que no pierdas nada al recargar o cerrar el navegador.
-- **PWA Ready:** Metadatos completos para agregar como app a la pantalla de inicio en iOS y Android (`manifest`/`apple-mobile-web-app-capable`, color de barra de estado reactiva).
+- **PWA instalable:** `manifest.webmanifest` + service worker (`sw.js`) que cachea la shell para abrir la app sin conexión; `data.json` se lee siempre de red para no servir datos desactualizados.
 
 ---
 
@@ -44,6 +44,9 @@ Totalmente construida con **HTML5, CSS3 y JavaScript vanilla** (sin dependencias
 
 ```text
 ├── index.html        # Estructura semántica, metadatos PWA y favicons
+├── manifest.webmanifest # Manifest PWA (instalable en pantalla de inicio)
+├── sw.js             # Service worker: cachea la shell, data.json siempre de red
+├── icon.svg          # Icono de la app (mismo bus del favicon, con fondo)
 ├── data.json         # Fuente única de verdad con la configuración y días marcados
 ├── css/
 │   └── styles.css    # Variables CSS, diseño mobile-first, Dark/Light mode y layout
